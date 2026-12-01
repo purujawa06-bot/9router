@@ -7,7 +7,7 @@ import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
-import { opencodeTlsFetch } from "../services/opencodeTlsClient.js";
+import { opencodeTlsFetch, resetOpencodeTlsSession, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
   normalizeResponsesInput,
@@ -480,8 +480,34 @@ export class OpenCodeExecutor extends BaseExecutor {
     // the OpenCode CLI retries it. Match that behaviour here: inspect a clone of
     // the body (a stream, so never read the original), retry transient overloads
     // with backoff, and hand back every other response untouched.
+    let tlsRefreshed = false;
     for (let attempt = 1; ; attempt++) {
-      const result = await run();
+      let result;
+      try {
+        result = await run();
+      } catch (error) {
+        if (args.signal?.aborted || error?.name === "AbortError") throw error;
+        const recoverableTransportError =
+          error instanceof OpencodeTlsUnavailableError ||
+          error?.name === "OpencodeTlsUnavailableError" ||
+          error?.name === "TypeError" ||
+          error?.name === "FetchError" ||
+          /wreq|tls|socket|network|fetch failed|econnreset|etimedout|econnrefused|eai_again/i.test(
+            String(error?.message || error)
+          );
+        if (!tlsRefreshed && recoverableTransportError) {
+          tlsRefreshed = true;
+          resetOpencodeTlsSession();
+          if (forgetOpencodeSession(credentials[SESSION_FIELD])) {
+            args.log?.debug?.("SESSION", "OpenCode transport error: dropped cached session before wreq/TLS refresh retry");
+          }
+          args.log?.warn?.("RETRY", `OpenCode transport/wreq error, reset TLS session and retrying once: ${error?.message || error}`);
+          await sleep(250 + Math.random() * 250, args.signal);
+          if (args.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          continue;
+        }
+        throw error;
+      }
       const rejection = await classifyRejection(result?.response);
       if (rejection === "session") {
         // A client-supplied native session is not ours to replace; this only
