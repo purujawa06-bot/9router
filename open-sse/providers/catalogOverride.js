@@ -13,11 +13,10 @@ export const CATALOG_FILE = path.join(DATA_DIR, "model-catalog.json");
 // Trimmed upstream catalog, read by the add-models skill (not by the router).
 export const CATALOG_RAW_FILE = path.join(DATA_DIR, "model-catalog-raw.json");
 
-// Older versions are rebuilt even when the upstream ETag is unchanged; v3 also
-// carries the per-provider list prices read by pricingRepo.
+// Older versions are rebuilt even when the upstream ETag is unchanged.
 export const CATALOG_VERSION = 3;
 
-const EMPTY = { models: {}, providers: {}, prices: {} };
+const EMPTY = { models: {}, providers: {} };
 let cache = EMPTY;
 let cachedMtime = -1;
 
@@ -42,7 +41,7 @@ function load() {
   cachedMtime = mtime;
   try {
     const parsed = JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8"));
-    cache = { models: parsed?.models || {}, providers: parsed?.providers || {}, prices: parsed?.prices || {} };
+    cache = { models: parsed?.models || {}, providers: parsed?.providers || {} };
   } catch {
     cache = EMPTY;
   }
@@ -66,13 +65,6 @@ export function getCatalogLimits(provider, model) {
   const byProvider = provider && load().providers[provider];
   if (!byProvider) return null;
   return byProvider[model] || byProvider[baseId(model)] || null;
-}
-
-// List price published upstream for this provider + model, in the same shape as
-// MODEL_PRICING. Server only (pricingRepo); null when the catalog has none.
-export function getCatalogPricing(provider, model) {
-  if (!provider || !model) return null;
-  return load().prices[`${provider}:${baseId(model)}`] || null;
 }
 
 // Force a re-read on the next lookup (called right after a sync writes the file).
