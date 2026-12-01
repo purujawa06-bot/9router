@@ -10,6 +10,11 @@ export default function LoginPage() {
   const [retryAfter, setRetryAfter] = useState(0);
   const [loading, setLoading] = useState(false);
   const [hasPassword, setHasPassword] = useState(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryInitialPassword, setRecoveryInitialPassword] = useState("");
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState("");
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState("");
+  const [recoverySuccess, setRecoverySuccess] = useState("");
   const [authMode, setAuthMode] = useState("password");
   const [ssoType, setSsoType] = useState("oidc");
   const [oidcConfigured, setOidcConfigured] = useState(false);
@@ -120,6 +125,67 @@ export default function LoginPage() {
     }
   };
 
+  const openRecoveryMode = () => {
+    setRecoveryMode(true);
+    setError("");
+    setResetHint("");
+    setRecoverySuccess("");
+    setRecoveryInitialPassword("");
+    setRecoveryNewPassword("");
+    setRecoveryConfirmPassword("");
+  };
+
+  const closeRecoveryMode = () => {
+    setRecoveryMode(false);
+    setError("");
+    setRecoverySuccess("");
+    setRecoveryInitialPassword("");
+    setRecoveryNewPassword("");
+    setRecoveryConfirmPassword("");
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setRecoverySuccess("");
+
+    if (recoveryNewPassword !== recoveryConfirmPassword) {
+      setError("New password confirmation does not match.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          initialPassword: recoveryInitialPassword,
+          newPassword: recoveryNewPassword,
+          confirmPassword: recoveryConfirmPassword,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setRecoverySuccess(data.message || "Password updated. Please log in with your new password.");
+        setRecoveryInitialPassword("");
+        setRecoveryNewPassword("");
+        setRecoveryConfirmPassword("");
+        setPassword("");
+        setRetryAfter(0);
+      } else {
+        setError(data.error || "Failed to reset password.");
+        if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
+      }
+    } catch (err) {
+      setError("An error occurred. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleOidcLogin = () => {
     window.location.href = "/api/auth/oidc/start";
   };
@@ -204,61 +270,134 @@ export default function LoginPage() {
             {ssoAvailable && passwordAvailable && <div className="h-px bg-border/60" />}
 
             {passwordAvailable ? (
-              <form onSubmit={handleLogin} className="flex flex-col gap-4">
-                {isSsoEnabled && !ssoAvailable && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400 text-center">
-                    {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login is enabled, but configuration is incomplete. Password login is still available for recovery.
+              recoveryMode ? (
+                <form onSubmit={handleForgotPassword} className="flex flex-col gap-4">
+                  <p className="text-sm text-text-muted text-center">
+                    Reset your password using the <code className="bg-sidebar px-1 rounded">INITIAL_PASSWORD</code> configured in your environment.
                   </p>
-                )}
 
-                {authMode === "both" && ssoAvailable && (
-                  <p className="text-xs text-text-muted text-center">
-                    Password and {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login are both enabled.
-                  </p>
-                )}
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-medium">Initial password (from env)</label>
+                    <Input
+                      type="password"
+                      placeholder="Enter INITIAL_PASSWORD"
+                      value={recoveryInitialPassword}
+                      onChange={(e) => setRecoveryInitialPassword(e.target.value)}
+                      required
+                      autoFocus
+                    />
+                  </div>
 
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium">Password</label>
-                  <Input
-                    type="password"
-                    placeholder="Enter password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoFocus={!oidcAvailable}
-                  />
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-medium">New password</label>
+                    <Input
+                      type="password"
+                      placeholder="Enter new password"
+                      value={recoveryNewPassword}
+                      onChange={(e) => setRecoveryNewPassword(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-medium">Confirm new password</label>
+                    <Input
+                      type="password"
+                      placeholder="Confirm new password"
+                      value={recoveryConfirmPassword}
+                      onChange={(e) => setRecoveryConfirmPassword(e.target.value)}
+                      required
+                    />
+                  </div>
+
                   {error && <p className="text-xs text-red-500">{error}</p>}
+                  {recoverySuccess && <p className="text-xs text-green-600 dark:text-green-400">{recoverySuccess}</p>}
                   {retryAfter > 0 && (
                     <p className="text-xs text-amber-600 dark:text-amber-400">
                       Locked. Retry in <span className="font-mono">{retryAfter}s</span>.
                     </p>
                   )}
-                  {resetHint && (
-                    <p className="text-xs text-text-muted">
-                      Forgot password? Open <code className="bg-sidebar px-1 rounded">9router</code> CLI on the host → <b>Settings</b> → <b>Reset Password to Default</b>.
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="w-full"
+                    loading={loading}
+                    disabled={retryAfter > 0 || !recoveryInitialPassword || !recoveryNewPassword || !recoveryConfirmPassword}
+                  >
+                    {retryAfter > 0 ? `Wait ${retryAfter}s` : "Reset password"}
+                  </Button>
+
+                  <Button type="button" variant="ghost" className="w-full" onClick={closeRecoveryMode} disabled={loading}>
+                    Back to login
+                  </Button>
+
+                  <p className="text-xs text-center text-text-muted">
+                    If <code className="bg-sidebar px-1 rounded">INITIAL_PASSWORD</code> is not configured, reset locally via CLI → <b>Settings</b> → <b>Reset Password to Default</b>.
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleLogin} className="flex flex-col gap-4">
+                  {isSsoEnabled && !ssoAvailable && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400 text-center">
+                      {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login is enabled, but configuration is incomplete. Password login is still available for recovery.
                     </p>
                   )}
-                </div>
 
-                <Button
-                  type="submit"
-                  variant="primary"
-                  className="w-full"
-                  loading={loading}
-                  disabled={retryAfter > 0}
-                >
-                  {retryAfter > 0 ? `Wait ${retryAfter}s` : "Login"}
-                </Button>
+                  {authMode === "both" && ssoAvailable && (
+                    <p className="text-xs text-text-muted text-center">
+                      Password and {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login are both enabled.
+                    </p>
+                  )}
 
-                <p className="text-xs text-center text-text-muted mt-2">
-                  Default password is <code className="bg-sidebar px-1 rounded">123456</code>
-                </p>
-                {hasPassword === false && (
-                  <p className="text-xs text-center text-amber-600 dark:text-amber-400">
-                    Security risk: no password set. You will be asked to set one when logging in remotely.
-                  </p>
-                )}
-              </form>
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-medium">Password</label>
+                    <Input
+                      type="password"
+                      placeholder="Enter password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      autoFocus={!oidcAvailable}
+                    />
+                    {error && <p className="text-xs text-red-500">{error}</p>}
+                    {retryAfter > 0 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        Locked. Retry in <span className="font-mono">{retryAfter}s</span>.
+                      </p>
+                    )}
+                    {resetHint && (
+                      <p className="text-xs text-text-muted">
+                        Forgot password? Use <button type="button" className="underline text-primary" onClick={openRecoveryMode}>Reset with INITIAL_PASSWORD</button> or reset locally via CLI → <b>Settings</b> → <b>Reset Password to Default</b>.
+                      </p>
+                    )}
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="w-full"
+                    loading={loading}
+                    disabled={retryAfter > 0}
+                  >
+                    {retryAfter > 0 ? `Wait ${retryAfter}s` : "Login"}
+                  </Button>
+
+                  <div className="flex items-center justify-between text-xs text-text-muted mt-2">
+                    <span>
+                      Default password is <code className="bg-sidebar px-1 rounded">123456</code>
+                    </span>
+                    <button type="button" className="underline text-primary" onClick={openRecoveryMode}>
+                      Forgot password?
+                    </button>
+                  </div>
+                  {hasPassword === false && (
+                    <p className="text-xs text-center text-amber-600 dark:text-amber-400">
+                      Security risk: no password set. You will be asked to set one when logging in remotely.
+                    </p>
+                  )}
+                </form>
+              )
             ) : (
               error && <p className="text-xs text-red-500">{error}</p>
             )}
