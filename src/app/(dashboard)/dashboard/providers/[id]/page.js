@@ -1518,7 +1518,7 @@ export default function ProviderDetailPage() {
               href={providerInfo.notice.apiKeyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
+              className="inline-flex justify-center rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-700 sm:py-0.5"
             >
               Get API Key →
             </a>
@@ -1594,10 +1594,10 @@ export default function ProviderDetailPage() {
         <Card>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold">Connections</h2>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-2">
               {connections.length > 0 && proxyPools.length > 0 && (
                 <Button
-                  size="sm"
+                  size="md"
                   variant="secondary"
                   icon="lan"
                   onClick={() => setShowBulkProxyModal(true)}
@@ -1609,16 +1609,17 @@ export default function ProviderDetailPage() {
                 <>
                   {selectedConnectionIds.length > 0 && (
                     <Button
-                      size="sm"
-                      variant="danger"
+                      size="md"
+                      variant="secondary"
                       icon="delete"
                       onClick={handleBulkDelete}
+                      style={{ color: "var(--color-danger)" }}
                     >
                       Delete Selected ({selectedConnectionIds.length})
                     </Button>
                   )}
                   <Button
-                    size="sm"
+                    size="md"
                     variant="secondary"
                     icon="sync"
                     onClick={handleRunOneByOneTest}
@@ -1628,7 +1629,7 @@ export default function ProviderDetailPage() {
                   </Button>
                   {oneByOneRunning && (
                     <Button
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       icon="stop"
                       onClick={handleStopOneByOneTest}
@@ -1640,7 +1641,7 @@ export default function ProviderDetailPage() {
                 </>
               )}
               {/* Round Robin toggle */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex h-9 flex-wrap items-center gap-2">
                 <span className="text-xs text-text-muted font-medium">Round Robin</span>
                 <Toggle
                   checked={providerStrategy === "round-robin"}
@@ -1655,7 +1656,7 @@ export default function ProviderDetailPage() {
                       value={providerStickyLimit}
                       onChange={(e) => handleStickyLimitChange(e.target.value)}
                       placeholder="1"
-                      className="w-14 px-2 py-1 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary"
+                      className="h-8 w-14 rounded-full px-3 text-xs text-text-main lg-inset focus:outline-none focus:border-brand-500/40"
                     />
                   </div>
                 )}
