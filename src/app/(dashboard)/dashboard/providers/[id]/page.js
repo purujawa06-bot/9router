@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -847,7 +847,7 @@ export default function ProviderDetailPage() {
     setOneByOneStopping(true);
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = useCallback(async (id) => {
     setConfirmState({
       title: "Delete Connection",
       message: "Delete this connection?",
@@ -863,7 +863,7 @@ export default function ProviderDetailPage() {
         }
       }
     });
-  };
+  }, []);
 
   const handleBulkDelete = () => {
     const count = selectedConnectionIds.length;
@@ -958,7 +958,7 @@ export default function ProviderDetailPage() {
     }
   };
 
-  const handleUpdateConnectionStatus = async (id, isActive) => {
+  const handleUpdateConnectionStatus = useCallback(async (id, isActive) => {
     try {
       const res = await fetch(`/api/providers/${id}`, {
         method: "PUT",
@@ -971,9 +971,9 @@ export default function ProviderDetailPage() {
     } catch (error) {
       console.log("Error updating connection status:", error);
     }
-  };
+  }, []);
 
-  const handleSwapPriority = async (index1, index2) => {
+  const handleSwapPriority = useCallback(async (index1, index2) => {
     // Optimistic update state
     const newConnections = [...connections];
     [newConnections[index1], newConnections[index2]] = [newConnections[index2], newConnections[index1]];
@@ -996,7 +996,35 @@ export default function ProviderDetailPage() {
       console.log("Error swapping priority:", error);
       await fetchConnections();
     }
-  };
+  }, [connections, fetchConnections]);
+
+  // Stable row callbacks: ConnectionRow is memoized, so inline arrows created
+  // per-render would defeat memoization and re-render every row on any state
+  // change (search typing, selection, modals) — the main low-end jank source.
+  const handleMoveUp = useCallback((index) => handleSwapPriority(index, index - 1), [handleSwapPriority]);
+  const handleMoveDown = useCallback((index) => handleSwapPriority(index, index + 1), [handleSwapPriority]);
+  const handleEditConnection = useCallback((conn) => {
+    setSelectedConnection(conn);
+    setShowEditModal(true);
+  }, []);
+  const handleRowUpdateProxy = useCallback(async (connId, proxyPoolId) => {
+    try {
+      const res = await fetch(`/api/providers/${connId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
+      });
+      if (res.ok) {
+        setConnections(prev => prev.map(c =>
+          c.id === connId
+            ? { ...c, providerSpecificData: { ...c.providerSpecificData, proxyPoolId: proxyPoolId || null } }
+            : c
+        ));
+      }
+    } catch (error) {
+      console.log("Error updating proxy:", error);
+    }
+  }, []);
 
   const selectedConnections = connections.filter((conn) => selectedConnectionIds.includes(conn.id));
   const allSelected = connections.length > 0 && selectedConnectionIds.length === connections.length;
@@ -1096,6 +1124,26 @@ export default function ProviderDetailPage() {
 
   const isSelected = (connectionId) => selectedConnectionIds.includes(connectionId);
 
+  // Memoized per-connection auto-ping config: previously a fresh object literal
+  // per row per render, which broke ConnectionRow memoization on every render.
+  const autoPingById = useMemo(() => {
+    const map = {};
+    if (!AUTO_PING_SETTINGS_KEYS[providerId]) return map;
+    for (const conn of connections) {
+      if (conn.authType !== "oauth") continue;
+      const schedule = autoPing.schedules?.[conn.id];
+      map[conn.id] = {
+        isActive: autoPing.connections[conn.id] === true || schedule?.enabled === true,
+        reactiveOn: autoPing.connections[conn.id] === true,
+        provider: providerId,
+        scheduleOn: schedule?.enabled === true,
+        scheduleSummary: getScheduleSlotLabels(schedule).join(" / "),
+        onConfigure: () => setScheduleConnection(conn),
+      };
+    }
+    return map;
+  }, [autoPing, connections, providerId]);
+
   const connectionsList = (
     <div className="flex min-w-0 flex-col divide-y divide-black/[0.03] dark:divide-white/[0.03] max-h-[500px] overflow-y-auto pr-1">
       {connections
@@ -1116,40 +1164,14 @@ export default function ProviderDetailPage() {
                 isOAuth={isOAuth}
                 isFirst={index === 0}
                 isLast={index === connections.length - 1}
-                onMoveUp={() => handleSwapPriority(index, index - 1)}
-                onMoveDown={() => handleSwapPriority(index, index + 1)}
-                onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
-                autoPing={AUTO_PING_SETTINGS_KEYS[providerId] && conn.authType === "oauth" ? {
-                  isActive: autoPing.connections[conn.id] === true || autoPing.schedules?.[conn.id]?.enabled === true,
-                  reactiveOn: autoPing.connections[conn.id] === true,
-                  provider: providerId,
-                  scheduleOn: autoPing.schedules?.[conn.id]?.enabled === true,
-                  scheduleSummary: getScheduleSlotLabels(autoPing.schedules?.[conn.id]).join(" / "),
-                  onConfigure: () => setScheduleConnection(conn),
-                } : null}
-                onUpdateProxy={async (proxyPoolId) => {
-                  try {
-                    const res = await fetch(`/api/providers/${conn.id}`, {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
-                    });
-                    if (res.ok) {
-                      setConnections(prev => prev.map(c =>
-                        c.id === conn.id
-                          ? { ...c, providerSpecificData: { ...c.providerSpecificData, proxyPoolId: proxyPoolId || null } }
-                          : c
-                      ));
-                    }
-                  } catch (error) {
-                    console.log("Error updating proxy:", error);
-                  }
-                }}
-                onEdit={() => {
-                  setSelectedConnection(conn);
-                  setShowEditModal(true);
-                }}
-                onDelete={() => handleDelete(conn.id)}
+                index={index}
+                onMoveUp={handleMoveUp}
+                onMoveDown={handleMoveDown}
+                onToggleActive={handleUpdateConnectionStatus}
+                autoPing={autoPingById[conn.id] || null}
+                onUpdateProxy={handleRowUpdateProxy}
+                onEdit={handleEditConnection}
+                onDelete={handleDelete}
                 oneByOneStatus={oneByOneResults[conn.id] || null}
               />
             </div>

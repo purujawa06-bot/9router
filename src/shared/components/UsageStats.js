@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FREE_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 
@@ -29,27 +29,36 @@ function timeAgo(timestamp) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-// Auto-update time display without a 1s re-render per row.
-function TimeAgo({ timestamp }) {
+// Auto-update time display every second without re-rendering parent.
+// Memoized so parent table re-renders don't cascade into every row.
+const TimeAgo = memo(function TimeAgo({ timestamp }) {
   const [, setTick] = useState(0);
-
+  
   useEffect(() => {
-    let timer;
-    const schedule = () => {
-      const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
-      // Match timeAgo() precision: seconds only matter under 1 minute.
-      const nextMs = diff < 60 ? 1000 : diff < 3600 ? 30000 : 60000;
-      timer = setTimeout(() => {
-        setTick((t) => t + 1);
-        schedule();
-      }, nextMs);
-    };
-    schedule();
-    return () => clearTimeout(timer);
-  }, [timestamp]);
-
+    const timer = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  
   return <>{timeAgo(timestamp)}</>;
-}
+});
+
+const RecentRequestRow = memo(function RecentRequestRow({ r }) {
+  const ok = !r.status || r.status === "ok" || r.status === "success";
+  return (
+    <tr className="hover:bg-surface-2 transition-colors">
+      <td className="py-1.5">
+        <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
+      </td>
+      <td className="py-1.5 font-mono truncate max-w-[120px]" title={r.model}>{r.model}</td>
+      <td className="py-1.5 text-right whitespace-nowrap">
+        <span className="text-primary">{fmt(r.promptTokens)}↑</span>
+        {" "}
+        <span className="text-success">{fmt(r.completionTokens)}↓</span>
+      </td>
+      <td className="py-1.5 text-right text-text-muted whitespace-nowrap"><TimeAgo timestamp={r.timestamp} /></td>
+    </tr>
+  );
+});
 
 function RecentRequests({ requests = [] }) {
   return (
@@ -73,23 +82,7 @@ function RecentRequests({ requests = [] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {requests.map((r, i) => {
-                const ok = !r.status || r.status === "ok" || r.status === "success";
-                return (
-                  <tr key={i} className="hover:bg-surface-2 transition-colors">
-                    <td className="py-1.5">
-                      <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
-                    </td>
-                    <td className="py-1.5 font-mono truncate max-w-[120px]" title={r.model}>{r.model}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      <span className="text-primary">{fmt(r.promptTokens)}↑</span>
-                      {" "}
-                      <span className="text-success">{fmt(r.completionTokens)}↓</span>
-                    </td>
-                    <td className="py-1.5 text-right text-text-muted whitespace-nowrap"><TimeAgo timestamp={r.timestamp} /></td>
-                  </tr>
-                );
-              })}
+              {requests.map((r, i) => <RecentRequestRow key={i} r={r} />)}
             </tbody>
           </table>
         </div>

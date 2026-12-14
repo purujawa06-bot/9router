@@ -1,20 +1,20 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { memo, useMemo, useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
 import { Badge, Toggle, Tooltip } from "@/shared/components";
 import CooldownTimer from "./CooldownTimer";
 
-export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
+function ConnectionRowInner({ connection, proxyPools, isOAuth, isFirst, isLast, index, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
   const proxyBtnRef = useRef(null);
   const [proxyDropdownStyle, setProxyDropdownStyle] = useState(null);
 
-  const proxyPoolMap = new Map((proxyPools || []).map((pool) => [pool.id, pool]));
+  const proxyPoolMap = useMemo(() => new Map((proxyPools || []).map((pool) => [pool.id, pool])), [proxyPools]);
   const boundProxyPoolId = connection.providerSpecificData?.proxyPoolId || null;
   const boundProxyPool = boundProxyPoolId ? proxyPoolMap.get(boundProxyPoolId) : null;
   const hasLegacyProxy = connection.providerSpecificData?.connectionProxyEnabled === true && !!connection.providerSpecificData?.connectionProxyUrl;
@@ -108,7 +108,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   const handleSelectProxy = async (poolId) => {
     setUpdatingProxy(true);
     try {
-      await onUpdateProxy(poolId === "__none__" ? null : poolId);
+      await onUpdateProxy(connection.id, poolId === "__none__" ? null : poolId);
     } finally {
       setUpdatingProxy(false);
       setShowProxyDropdown(false);
@@ -135,11 +135,11 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   const [isCooldown, setIsCooldown] = useState(false);
 
   // Get earliest model lock timestamp (useEffect handles the Date.now() comparison)
-  const modelLockUntil = Object.entries(connection)
+  const modelLockUntil = useMemo(() => Object.entries(connection)
     .filter(([k]) => k.startsWith("modelLock_"))
     .map(([, v]) => v)
     .filter(v => !!v)
-    .sort()[0] || null;
+    .sort()[0] || null, [connection]);
 
   useEffect(() => {
     const checkCooldown = () => {
@@ -185,19 +185,19 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   const actionCount = 2 + ((proxyPools || []).length > 0 ? 1 : 0) + (autoPing ? 1 : 0);
 
   return (
-    <div className={`group relative flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between ${connection.isActive === false ? "opacity-60" : ""}`}>
+    <div className={`cv-auto group relative flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between ${connection.isActive === false ? "opacity-60" : ""}`}>
       <div className="flex min-w-0 flex-1 items-start gap-2 pr-12 sm:items-center sm:gap-3 sm:pr-0">
         {/* Priority arrows */}
         <div className="flex shrink-0 flex-col">
           <button
-            onClick={onMoveUp}
+            onClick={() => onMoveUp(index)}
             disabled={isFirst}
             className={`p-0.5 rounded ${isFirst ? "text-text-muted/30 cursor-not-allowed" : "hover:bg-sidebar text-text-muted hover:text-primary"}`}
           >
             <span className="material-symbols-outlined text-sm">keyboard_arrow_up</span>
           </button>
           <button
-            onClick={onMoveDown}
+            onClick={() => onMoveDown(index)}
             disabled={isLast}
             className={`p-0.5 rounded ${isLast ? "text-text-muted/30 cursor-not-allowed" : "hover:bg-sidebar text-text-muted hover:text-primary"}`}
           >
@@ -320,11 +320,11 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
               </button>
             </Tooltip>
           )}
-          <button onClick={onEdit} className="flex flex-col items-center rounded px-1.5 py-1 text-text-muted hover:bg-black/5 hover:text-primary dark:hover:bg-white/5">
+          <button onClick={() => onEdit(connection)} className="flex flex-col items-center rounded px-1.5 py-1 text-text-muted hover:bg-black/5 hover:text-primary dark:hover:bg-white/5">
             <span className="material-symbols-outlined text-[18px]">edit</span>
             <span className="text-[10px] leading-tight whitespace-nowrap">Edit</span>
           </button>
-          <button onClick={onDelete} className="flex flex-col items-center rounded px-1.5 py-1 text-red-500 hover:bg-red-500/10">
+          <button onClick={() => onDelete(connection.id)} className="flex flex-col items-center rounded px-1.5 py-1 text-red-500 hover:bg-red-500/10">
             <span className="material-symbols-outlined text-[18px]">delete</span>
             <span className="text-[10px] leading-tight whitespace-nowrap">Delete</span>
           </button>
@@ -332,7 +332,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         <Toggle
           size="sm"
           checked={connection.isActive ?? true}
-          onChange={onToggleActive}
+          onChange={(v) => onToggleActive(connection.id, v)}
           title={(connection.isActive ?? true) ? "Disable connection" : "Enable connection"}
           className="absolute right-2 top-3 sm:static"
         />
@@ -341,7 +341,8 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   );
 }
 
-ConnectionRow.propTypes = {
+ConnectionRowInner.propTypes = {
+  index: PropTypes.number,
   connection: PropTypes.shape({
     id: PropTypes.string,
     name: PropTypes.string,
@@ -383,3 +384,9 @@ ConnectionRow.propTypes = {
     onConfigure: PropTypes.func,
   }),
 };
+
+// Memoized: parent pages re-render often (search, modals, selection), but a
+// row only needs to re-render when its own connection data actually changes.
+// Callers pass stable callbacks + index; connection objects keep referential
+// stability across unrelated parent updates (state maps preserve untouched rows).
+export default memo(ConnectionRowInner);

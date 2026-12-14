@@ -883,17 +883,20 @@ button:disabled,
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.30;
-  mix-blend-mode: soft-light;
+  /* No mix-blend-mode: blending a full-screen layer forces a repaint of
+     everything beneath it on every scroll frame (painful on low-end GPUs). */
+  opacity: 0.18;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
 .lg-blob {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(72px);
+  /* No filter: blur() — the radial-gradient backgrounds already fade to
+     transparent, so blurring 40rem layers only adds continuous repaint cost
+     on low-end GPUs. No will-change either: it pins three huge layers in
+     GPU memory for the whole session. */
   opacity: 0.65;
-  will-change: transform;
 }
 .lg-blob-1 {
   width: 42rem; height: 42rem; top: -14rem; left: -10rem;
@@ -1047,11 +1050,24 @@ button:disabled,
   background-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Mobile tuning: lighter blur keeps scrolling smooth */
-@media (max-width: 768px) {
-  .lg-blob { filter: blur(52px); opacity: 0.45; }
-  .lg-glass { -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
-  .lg-glass-strong:not(.lg-pane) { -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+/* Mobile / small-screen tuning: backdrop blur and shader-animated layers are
+   the top scroll-jank source on low-end devices — drop them, keep solid tints. */
+@media (max-width: 1024px) {
+  .lg-blob { animation: none; opacity: 0.45; }
+  .lg-stage::before { animation: none; }
+  .lg-glass,
+  .lg-glass-strong,
+  .bg-vibrancy {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Skip rendering work for off-screen list rows/cards (long connection and
+   model lists): the browser defers layout/paint until scrolled into view. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 
 /* Unlayered material states (tailwind utilities can't override these) */

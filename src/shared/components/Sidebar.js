@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { memo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import Link from "next/link";
@@ -40,7 +40,7 @@ const systemItems = [
   { href: "/dashboard/skills", label: "Skills", icon: "extension" },
 ];
 
-export default function Sidebar({ onClose }) {
+function Sidebar({ onClose }) {
   const pathname = usePathname();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [isDisconnected, setIsDisconnected] = useState(false);
@@ -446,3 +446,7 @@ ManualUpdatePanel.propTypes = {
   countdown: PropTypes.number,
   isDisconnected: PropTypes.bool,
 };
+
+// Memoized: layout re-renders (toasts, route chrome) must not re-render the
+// whole sidebar tree (mounted for both desktop and mobile shells).
+export default memo(Sidebar);

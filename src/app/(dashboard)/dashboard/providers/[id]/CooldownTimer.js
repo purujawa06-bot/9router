@@ -1,11 +1,10 @@
-import { useState, useEffect } from "react";
+import { memo, useState, useEffect } from "react";
 import PropTypes from "prop-types";
 
-export default function CooldownTimer({ until }) {
+function CooldownTimer({ until }) {
   const [remaining, setRemaining] = useState("");
 
   useEffect(() => {
-    let timer;
     const updateRemaining = () => {
       const diff = new Date(until).getTime() - Date.now();
       if (diff <= 0) {
@@ -22,13 +21,11 @@ export default function CooldownTimer({ until }) {
         const mins = Math.floor((secs % 3600) / 60);
         setRemaining(`${hrs}h ${mins}m`);
       }
-      // Only sub-minute countdown needs 1s ticks; otherwise 15s is enough.
-      const nextMs = secs <= 60 ? 1000 : 15000;
-      timer = setTimeout(updateRemaining, nextMs);
     };
 
     updateRemaining();
-    return () => clearTimeout(timer);
+    const interval = setInterval(updateRemaining, 1000);
+    return () => clearInterval(interval);
   }, [until]);
 
   if (!remaining) return null;
@@ -43,3 +40,7 @@ export default function CooldownTimer({ until }) {
 CooldownTimer.propTypes = {
   until: PropTypes.string.isRequired,
 };
+
+// Memoized: rendered per connection row; parent re-renders must not restart
+// or re-render every countdown timer.
+export default memo(CooldownTimer);
