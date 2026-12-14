@@ -5,6 +5,7 @@ export default function CooldownTimer({ until }) {
   const [remaining, setRemaining] = useState("");
 
   useEffect(() => {
+    let timer;
     const updateRemaining = () => {
       const diff = new Date(until).getTime() - Date.now();
       if (diff <= 0) {
@@ -21,11 +22,13 @@ export default function CooldownTimer({ until }) {
         const mins = Math.floor((secs % 3600) / 60);
         setRemaining(`${hrs}h ${mins}m`);
       }
+      // Only sub-minute countdown needs 1s ticks; otherwise 15s is enough.
+      const nextMs = secs <= 60 ? 1000 : 15000;
+      timer = setTimeout(updateRemaining, nextMs);
     };
 
     updateRemaining();
-    const interval = setInterval(updateRemaining, 1000);
-    return () => clearInterval(interval);
+    return () => clearTimeout(timer);
   }, [until]);
 
   if (!remaining) return null;

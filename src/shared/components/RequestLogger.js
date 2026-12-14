@@ -9,21 +9,7 @@ export default function RequestLogger() {
   const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
 
-  useEffect(() => {
-    fetchLogs();
-  }, []);
-
-  useEffect(() => {
-    let interval;
-    if (autoRefresh) {
-      interval = setInterval(() => {
-        fetchLogs(false);
-      }, 3000);
-    }
-    return () => clearInterval(interval);
-  }, [autoRefresh]);
-
-  const fetchLogs = async (showLoading = true) => {
+  async function fetchLogs(showLoading = true) {
     if (showLoading) setLoading(true);
     try {
       const res = await fetch("/api/usage/request-logs");
@@ -36,7 +22,34 @@ export default function RequestLogger() {
     } finally {
       if (showLoading) setLoading(false);
     }
-  };
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/usage/request-logs");
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) setLogs(data);
+        }
+      } catch (error) {
+        console.error("Failed to fetch logs:", error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const tick = () => {
+      if (document.visibilityState !== "hidden") fetchLogs(false);
+    };
+    const interval = setInterval(tick, 3000);
+    return () => clearInterval(interval);
+  }, [autoRefresh]);
 
   return (
     <div className="flex flex-col gap-4">

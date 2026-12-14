@@ -29,15 +29,25 @@ function timeAgo(timestamp) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-// Auto-update time display every second without re-rendering parent
+// Auto-update time display without a 1s re-render per row.
 function TimeAgo({ timestamp }) {
   const [, setTick] = useState(0);
-  
+
   useEffect(() => {
-    const timer = setInterval(() => setTick(t => t + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  
+    let timer;
+    const schedule = () => {
+      const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
+      // Match timeAgo() precision: seconds only matter under 1 minute.
+      const nextMs = diff < 60 ? 1000 : diff < 3600 ? 30000 : 60000;
+      timer = setTimeout(() => {
+        setTick((t) => t + 1);
+        schedule();
+      }, nextMs);
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, [timestamp]);
+
   return <>{timeAgo(timestamp)}</>;
 }
 

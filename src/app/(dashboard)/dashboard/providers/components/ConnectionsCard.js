@@ -11,6 +11,7 @@ function CooldownTimer({ until }) {
   const [remaining, setRemaining] = useState("");
 
   useEffect(() => {
+    let timer;
     const update = () => {
       const diff = new Date(until).getTime() - Date.now();
       if (diff <= 0) { setRemaining(""); return; }
@@ -18,10 +19,11 @@ function CooldownTimer({ until }) {
       if (s < 60) setRemaining(`${s}s`);
       else if (s < 3600) setRemaining(`${Math.floor(s / 60)}m ${s % 60}s`);
       else setRemaining(`${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`);
+      // Only sub-minute countdown needs 1s ticks; otherwise 15s is enough.
+      timer = setTimeout(update, s <= 60 ? 1000 : 15000);
     };
     update();
-    const t = setInterval(update, 1000);
-    return () => clearInterval(t);
+    return () => clearTimeout(timer);
   }, [until]);
 
   if (!remaining) return null;
@@ -65,16 +67,25 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
     .map(([, v]) => v).filter(Boolean).sort()[0] || null;
 
   useEffect(() => {
+    let timer;
     const check = () => {
-      const until = Object.entries(connection)
-        .filter(([k]) => k.startsWith("modelLock_"))
-        .map(([, v]) => v).filter(v => v && new Date(v).getTime() > Date.now()).sort()[0] || null;
-      setIsCooldown(!!until);
+      const now = Date.now();
+      let nextDiff = null;
+      let active = false;
+      for (const [k, v] of Object.entries(connection)) {
+        if (!k.startsWith("modelLock_") || !v) continue;
+        const diff = new Date(v).getTime() - now;
+        if (diff > 0) {
+          active = true;
+          nextDiff = nextDiff === null ? diff : Math.min(nextDiff, diff);
+        }
+      }
+      setIsCooldown(active);
+      if (active) timer = setTimeout(check, nextDiff !== null && nextDiff <= 60000 ? 1000 : 15000);
     };
     check();
-    const t = modelLockUntil ? setInterval(check, 1000) : null;
-    return () => { if (t) clearInterval(t); };
-  }, [modelLockUntil]);
+    return () => clearTimeout(timer);
+  }, [modelLockUntil, connection]);
 
   useEffect(() => {
     if (!showProxyDropdown) return;
@@ -330,7 +341,10 @@ export default function ConnectionsCard({ providerId, isOAuth, loginProviderId =
     finally { setLoading(false); }
   }, [providerId]);
 
-  useEffect(() => { fetch_(); }, [fetch_]);
+  useEffect(() => {
+    const id = setTimeout(() => { void fetch_(); }, 0);
+    return () => clearTimeout(id);
+  }, [fetch_]);
 
   const saveStrategy = async (strategy, stickyLimit) => {
     try {
