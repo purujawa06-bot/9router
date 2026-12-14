@@ -35,6 +35,9 @@ const ENV_HEADERS = new Map([
   ["x-platform-version", "<NODE>"],
 ]);
 
+// Per-request UUIDs (e.g. CodeBuddy conversation/request IDs) are not stable.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Sanitize headers: strip tokens + dynamic time fields (kimi X-Msh-Device-Id) so snapshots stay stable.
 function sanitize(headers) {
   const out = {};
@@ -42,10 +45,11 @@ function sanitize(headers) {
     if (VOLATILE_HEADERS.has(k.toLowerCase())) { out[k] = "<VOLATILE>"; continue; }
     if (ENV_HEADERS.has(k.toLowerCase())) { out[k] = ENV_HEADERS.get(k.toLowerCase()); continue; }
     out[k] = typeof v === "string"
-      ? v.replace(/Bearer .+/, "Bearer <TOK>")
+      ? (UUID_RE.test(v) ? "<UUID>" : v
+          .replace(/Bearer .+/, "Bearer <TOK>")
           .replace(/9Router\/[\w.-]+/g, "9Router/<VER>")
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
-          .replace(/kimi-\d{10,}/g, "kimi-<TS>")
+          .replace(/kimi-\d{10,}/g, "kimi-<TS>"))
       : v;
   }
   return out;
