@@ -448,8 +448,13 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
   }
 
-  // Handle 401/403 - try token refresh (skip for noAuth providers)
-  if (!executor.noAuth && (providerResponse.status === HTTP_STATUS.UNAUTHORIZED || providerResponse.status === HTTP_STATUS.FORBIDDEN)) {
+  // Handle 401/403 - try token refresh (skip for noAuth providers, unless the
+  // connection carries a real credential that can refresh — e.g. an OpenCode
+  // free-lane user connection with a Console session token).
+  const refreshableNoAuth = executor.noAuth && !!credentials?.refreshToken
+    && credentials.refreshToken !== "public"
+    && (!!credentials.accessToken && credentials.accessToken !== "public" || !!credentials.apiKey);
+  if ((!executor.noAuth || refreshableNoAuth) && (providerResponse.status === HTTP_STATUS.UNAUTHORIZED || providerResponse.status === HTTP_STATUS.FORBIDDEN)) {
     try {
       // Mutate credentials after each successful refresh: rotating refresh_token
       // providers (xAI/grok-cli) issue a new RT on every refresh; without this,

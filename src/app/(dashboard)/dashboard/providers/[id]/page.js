@@ -1612,7 +1612,7 @@ export default function ProviderDetailPage() {
       )}
 
       {/* Connections */}
-      {isFreeNoAuth ? (
+      {isFreeNoAuth && !providerInfo?.hasOAuth ? (
         <NoAuthProxyCard providerId={providerId} />
       ) : (
         <Card>

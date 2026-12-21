@@ -172,7 +172,10 @@ const REFRESH_HANDLERS = {
   "minimax-code": (c, log) => refreshMiniMaxCodeToken("minimax-code", c.refreshToken, log),
   "minimax-code-global": (c, log) => refreshMiniMaxCodeToken("minimax-code-global", c.refreshToken, log),
   nous: (c, log) => refreshNousToken(c.refreshToken, log),
-  // Go and Zen share the OpenCode Console device grant + token pair.
+  // Go, Zen, and the free lane share the OpenCode Console device grant +
+  // token pair. The free lane needs a real session credential (see
+  // executors/opencode.js), so its refresh runs the same console flow.
+  "opencode": (c, log) => refreshOpencodeToken(c.refreshToken, log),
   "opencode-go": (c, log) => refreshOpencodeToken(c.refreshToken, log),
   "opencode-zen": (c, log) => refreshOpencodeToken(c.refreshToken, log),
   vertex: vertexRefreshHandler,

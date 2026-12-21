@@ -1,7 +1,17 @@
+import { OPENCODE_CONSOLE_OAUTH } from "../shared.js";
+
 export default {
   id: "opencode",
   priority: 40,
   hasFree: true,
+  // The free lane now requires a real OpenCode Console credential (see
+  // executors/opencode.js buildHeaders). Registering the device-flow OAuth
+  // block lets any self-hosted user sign in with their own account from the
+  // dashboard and have the session token refreshed automatically, instead
+  // of depending on a token pasted from a local CLI install.
+  hasOAuth: true,
+  oauth: OPENCODE_CONSOLE_OAUTH,
+  authModes: ["oauth"],
   alias: "oc",
   uiAlias: "oc",
   display: {

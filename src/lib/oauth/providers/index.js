@@ -72,6 +72,9 @@ const PROVIDERS = {
   // Go and Zen bill through the same OpenCode Console account.
   "opencode-go": opencodeConsole,
   "opencode-zen": opencodeConsole,
+  // Free lane: same Console device sign-in mints the session credential the
+  // free-tier gate now demands (see executors/opencode.js buildHeaders).
+  "opencode": opencodeConsole,
   "opendesign-go": opendesign,
 };
 

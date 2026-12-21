@@ -8,6 +8,7 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { opencodeTlsFetch, resetOpencodeTlsSession, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
+import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
   normalizeResponsesInput,
@@ -406,6 +407,21 @@ function dropAdaptiveReasoningEffort(body) {
 export class OpenCodeExecutor extends BaseExecutor {
   constructor() {
     super("opencode", PROVIDERS.opencode);
+  }
+
+  // The free lane is registered noAuth for its virtual "Public" account, but
+  // a user connection carrying a Console session credential must refresh
+  // like any OAuth connection: its access token expires and only the
+  // refresh token keeps the connection alive on a self-hosted instance.
+  // chatCore only calls this on 401/403 (and skips noAuth providers there),
+  // so gate on an actual user credential instead of the public fallback.
+  async refreshCredentials(credentials, log) {
+    if (!credentials?.refreshToken) return null;
+    const real = credentials.accessToken && credentials.accessToken !== "public"
+      ? credentials.accessToken
+      : credentials.apiKey;
+    if (!real) return null;
+    return refreshOpencodeToken(credentials.refreshToken, log);
   }
 
   prepareRequestCredentials({ body, credentials, providerSessionId, clientTool } = {}) {
