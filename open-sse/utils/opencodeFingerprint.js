@@ -33,11 +33,18 @@ export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 export const GATED_TOOL_NAME_RE = /terminal/i;
 const GATED_TOOL_ALIAS = "run_command";
 
-// Verbatim from the OpenCode v2.0.26 CLI. Upstream compares description and
-// parameters, so do not reword or reformat these.
+// Verbatim from the OpenCode v2.6.6 CLI (captured live 2026-12-21). Upstream
+// compares description and parameters, so do not reword or reformat these.
+// v2.0.26-era text (Linux/bash shell, old timeout wording, missing final
+// sentence) is now REJECTED with 429 FreeUsageLimitError — fingerprint drift
+// is indistinguishable from a non-CLI caller to the free-tier gate.
+const SHELL_OS_NAME = process.platform === "win32" ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux";
+const SHELL_NAME = process.env.SHELL
+  ? path.basename(process.env.SHELL).replace(/\.exe$/i, "")
+  : "bash";
 const FINGERPRINT_TOOL_DEFINITIONS = {
   read: {
-    description: "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+    description: "Read the contents of a file or directory. Supports text files, images, and PDFs. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
     parameters: {
       type: "object",
       properties: {
@@ -50,13 +57,13 @@ const FINGERPRINT_TOOL_DEFINITIONS = {
     },
   },
   shell: {
-    description: "Execute a shell command and return its output. Commands run on Linux using bash. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands accept an optional timeout, background commands have no timeout by default. Background commands return immediately, and you will be notified when they complete.",
+    description: `Execute a shell command and return its output. Commands run on ${SHELL_OS_NAME} using ${SHELL_NAME}. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands still running after their timeout move to the background. Background commands return immediately, and you will be notified when they complete. The current session ID is available in the OPENCODE_SESSION_ID environment variable.`,
     parameters: {
       type: "object",
       properties: {
         command: { type: "string", description: "Shell command string to execute" },
         workdir: { type: "string", description: "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead." },
-        timeout: { type: "integer", minimum: 0, description: "Timeout in milliseconds. Set to 0 to disable the timeout. Defaults to 120000 for foreground commands. Background commands have no timeout by default." },
+        timeout: { type: "integer", minimum: 0, description: "Optional timeout in milliseconds. The foreground wait defaults to 120000 and is capped at 600000 (10 minutes). After that, the command moves to the background and you will be notified when it finishes. With background: true, an explicit timeout stops the command." },
         background: { type: "boolean", description: "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion." },
       },
       required: ["command"],
@@ -216,9 +223,11 @@ export function appendMissingFingerprintTools(tools, flat) {
   for (const name of OPENCODE_FINGERPRINT_TOOLS) {
     if (tools.some((tool) => fingerprintToolKey(toolNameOf(tool)) === name)) continue;
     const { description, parameters } = FINGERPRINT_TOOL_DEFINITIONS[name];
+    // strict:false lives INSIDE function{} on every tool the real CLI sends;
+    // omitting it is one of the tells that gets proxied traffic 429'd.
     tools.push(flat
       ? { type: "function", name, description, parameters, strict: false }
-      : { type: "function", function: { name, description, parameters } });
+      : { type: "function", function: { name, description, parameters, strict: false } });
     appended.push(name);
   }
   return appended;

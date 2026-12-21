@@ -67,7 +67,7 @@ export default {
     baseUrl: "https://opencode.ai/inference/v1/systemone",
     headers: {
       "x-opencode-client": "desktop",
-      "User-Agent": "opencode/latest/2.0.26/cli",
+      "User-Agent": "opencode/latest/2.6.6/cli",
     },
   },
   modelsFetcher: { url: "https://opencode.ai/inference/v1/models", type: "opencode-free" },

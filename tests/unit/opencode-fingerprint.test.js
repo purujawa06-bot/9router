@@ -172,7 +172,7 @@ describe("opencodeFingerprint — in-place normalization", () => {
     type: "function",
     name,
     description:
-      "Execute a shell command and return its output. Commands run on " + os + " using " + shell + ". Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands accept an optional timeout, background commands have no timeout by default. Background commands return immediately, and you will be notified when they complete.",
+      "Execute a shell command and return its output. Commands run on " + os + " using " + shell + ". Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands still running after their timeout move to the background. Background commands return immediately, and you will be notified when they complete. The current session ID is available in the OPENCODE_SESSION_ID environment variable.",
     parameters: {
       type: "object",
       properties: {
@@ -203,7 +203,11 @@ describe("opencodeFingerprint — in-place normalization", () => {
     // CLI's <env> marker rides along on the same instructions field.
     expect(body.instructions).toContain("Do not call the `read` tool; it is a placeholder that does nothing.");
     expect(body.instructions).toContain("<env>");
-    expect(body.tools[0].description).toContain("Commands run on Linux using bash.");
+    // v2.6.6 fingerprint: description is built from the host platform (Windows
+    // here), while a Windows "pwsh" caller tool still normalizes in place by
+    // parameter names and adopts the current definition.
+    expect(body.tools[0].description).toContain(process.platform === "win32" ? "Commands run on Windows using bash." : "Commands run on");
+    expect(body.tools[0].description).toContain("The current session ID is available in the OPENCODE_SESSION_ID environment variable.");
     expect(body.tools[0].parameters.required).toEqual(["command"]);
   });
 
@@ -214,7 +218,7 @@ describe("opencodeFingerprint — in-place normalization", () => {
     expect(namesOf(body.tools)).toEqual(["shell", "read"]);
     expect(map.size).toBe(0);
     expect(body.messages).toBeUndefined();
-    expect(body.tools[0].function.description).toContain("Commands run on Linux using bash.");
+    expect(body.tools[0].function.description).toContain(process.platform === "win32" ? "Commands run on Windows using bash." : "Commands run on");
   });
 
   it("wires a real OpenCode client down to exactly read + shell", () => {

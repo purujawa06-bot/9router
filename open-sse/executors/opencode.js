@@ -18,7 +18,7 @@ import {
 
 // OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
 // the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
-const OPENCODE_UA = "opencode/latest/2.0.26/cli";
+const OPENCODE_UA = "opencode/latest/2.6.6/cli";
 const OPENCODE_CLIENT = "cli";
 const MAX_SESSION_LENGTH = 256;
 const MAX_TOOL_NAME_LEN = 128;
@@ -551,11 +551,30 @@ export class OpenCodeExecutor extends BaseExecutor {
 
     const session = credentials?.[SESSION_FIELD] || this.prepareRequestCredentials({ credentials })[SESSION_FIELD];
 
+    // Credential gate (verified live 2026-12-21, bisect vs CLI v2.6.6 traffic):
+    // the free lane now requires a REAL OpenCode session credential. The exact
+    // CLI body/headers with "Bearer public" or no Authorization get 429
+    // FreeUsageLimitError; the same request with the CLI's own session token
+    // gets 200. A proxy cannot mint that token. Resolution order:
+    //   1. connection accessToken/apiKey (user-pasted CLI session credential)
+    //   2. downstream Authorization when it is not our own 9router API key —
+    //      an OpenCode client pointed at this endpoint forwards its session
+    //      token; detecting it by shape (st_…) avoids leaking a 9router key
+    //      upstream, which would only earn a 401.
+    //   3. "Bearer public" fallback (upstream's own 429 is the honest error).
+    const downstreamAuth = String(lower.authorization || "").trim();
+    const looksLikeSessionToken = /^Bearer\s+(st_|ses_)/i.test(downstreamAuth);
+    const ownAuth = credentials?.accessToken
+      ? `Bearer ${credentials.accessToken}`
+      : (credentials?.apiKey && credentials.apiKey !== "public"
+        ? `Bearer ${credentials.apiKey}`
+        : (looksLikeSessionToken ? downstreamAuth : "Bearer public"));
+
     // Mirrors the v2 CLI. Upstream needs x-opencode-session-id next to
     // x-opencode-session, and rejects any x-opencode-request (v1 only) with 403.
     const headers = {
       "Content-Type": "application/json",
-      "Authorization": "Bearer public",
+      "Authorization": ownAuth,
       "User-Agent": isOpencodeDownstream ? downstreamUa : OPENCODE_UA,
       "x-opencode-client": lower["x-opencode-client"] || OPENCODE_CLIENT,
       "x-opencode-session": session,

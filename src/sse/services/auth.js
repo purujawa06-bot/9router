@@ -76,6 +76,20 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     // Resolve alias to provider ID (e.g., "kc" -> "kilocode")
     const providerId = resolveProviderId(provider);
 
+    // User-configured connections win over the virtual "Public" account even
+    // for no-auth free providers. The opencode free lane now requires a real
+    // OpenCode session credential (verified live 2026-12-21: "Bearer public"
+    // gets 429 FreeUsageLimitError; the CLI's own session token gets 200), so
+    // a user-supplied session token in a connection must be honored instead
+    // of being shadowed by the hardcoded public account.
+    if (FREE_PROVIDERS[providerId]?.noAuth) {
+      const userConnections = await getProviderConnections({ provider: providerId, isActive: true });
+      const withCreds = userConnections.filter((c) => c.accessToken || c.apiKey);
+      if (withCreds.length > 0) {
+        return withCreds[0];
+      }
+    }
+
     // Inject a virtual connection for no-auth free providers (with optional proxy pool from settings)
     if (FREE_PROVIDERS[providerId]?.noAuth) {
       const settings = await getSettings();
