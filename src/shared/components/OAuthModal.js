@@ -303,6 +303,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "minimax-code",
         "minimax-code-global",
         "nous",
+        // Free lane shares the Console device grant (see
+        // providers/registry/opencode.js oauth block); without this entry the
+        // modal falls through to /authorize and throws the device-code guard.
+        "opencode",
         "opencode-go",
         "opencode-zen",
         "opendesign-go",
