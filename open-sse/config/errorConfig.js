@@ -88,6 +88,16 @@ export const ERROR_RULES = [
   { text: "credit balance is too low", backoff: true },
   { text: "capacity",                 backoff: true },
   { text: "overloaded",               backoff: true },
+  // Safety/content-filter blocks are request-scoped rejections by the
+  // upstream itself (e.g. OpenCode free lane:
+  // 400 "Request blocked by safety: Blocked"). They are intermittent —
+  // the same session succeeds on a near-identical request — saying nothing
+  // about credential health. Marked requestScoped so combo advances to the
+  // next member WITHOUT an account cooldown/lock; handled explicitly in
+  // checkFallbackError (the text rule shape carries no requestScoped flag).
+  { text: "blocked by safety",        requestScoped: true },
+  { text: "request blocked by safety", requestScoped: true },
+  { text: "blocked by content filter", requestScoped: true },
 
   // --- Status-based rules (fallback when text doesn't match) ---
   { status: 401, cooldownMs: COOLDOWN.long },

@@ -39,6 +39,14 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
         const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
         return { shouldFallback: true, cooldownMs: getQuotaCooldown(newLevel), newBackoffLevel: newLevel };
       }
+      // Upstream safety/content-filter rejection of THIS request (e.g. the
+      // OpenCode free lane's intermittent 400 "Request blocked by safety").
+      // The credential is healthy and the same session often succeeds on a
+      // near-identical request, so: no account lock/cooldown — combo just
+      // advances to the next candidate (requestScoped).
+      if (rule.requestScoped) {
+        return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
+      }
       return {
         shouldFallback: true,
         cooldownMs: rule.cooldownMs,

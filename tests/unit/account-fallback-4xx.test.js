@@ -50,6 +50,22 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     });
   });
 
+  // Upstream safety/content-filter blocks (OpenCode free lane:
+  // 400 "Request blocked by safety: Blocked") are intermittent request-scoped
+  // rejections — the same session usually succeeds on a near-identical
+  // request. They must fail over to the next combo candidate WITHOUT an
+  // account cooldown/lock (the credential is healthy), even when the wording
+  // also contains generic words a naive rule could misread.
+  it.each([
+    "Upstream request failed: [invalid_request_error] Request blocked by content filter: Request blocked by safety: Blocked",
+    "REQUEST BLOCKED BY SAFETY: BLOCKED",
+    "Request blocked by safety policy",
+  ])("treats a safety/content-filter block as request-scoped (no lock, combo advances): %s", (message) => {
+    expect(checkFallbackError(400, message, 0, "opencode")).toEqual({
+      shouldFallback: false, cooldownMs: 0, requestScoped: true,
+    });
+  });
+
   it("keeps the transient cooldown for unmatched server errors", () => {
     const result = checkFallbackError(503, "upstream exploded");
 
