@@ -84,9 +84,34 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     // of being shadowed by the hardcoded public account.
     if (FREE_PROVIDERS[providerId]?.noAuth) {
       const userConnections = await getProviderConnections({ provider: providerId, isActive: true });
-      const withCreds = userConnections.filter((c) => c.accessToken || c.apiKey);
+      // Respect exclusions from the chat fallback loop: returning an already
+      // tried connection here would re-select it forever (429 -> exclude ->
+      // same connection -> 429 ...) instead of falling through to Public.
+      const withCreds = userConnections.filter(
+        (c) => (c.accessToken || c.apiKey) && !excludeSet.has(c.id)
+      );
       if (withCreds.length > 0) {
-        return withCreds[0];
+        const conn = withCreds[0];
+        // Normalize through the same proxy resolution as regular connections:
+        // returning the raw row would skip resolveConnectionProxyConfig, so a
+        // dashboard-assigned proxy pool (incl. Vercel relay) would be silently
+        // ignored for no-auth providers' user connections.
+        const resolvedProxy = await resolveConnectionProxyConfig(conn.providerSpecificData || {});
+        return {
+          ...conn,
+          connectionId: conn.id,
+          connectionName: conn.displayName || conn.name || conn.email || conn.id,
+          availableAccountCount: withCreds.length,
+          providerSpecificData: {
+            ...(conn.providerSpecificData || {}),
+            connectionProxyEnabled: resolvedProxy.connectionProxyEnabled,
+            connectionProxyUrl: resolvedProxy.connectionProxyUrl,
+            connectionNoProxy: resolvedProxy.connectionNoProxy,
+            connectionProxyPoolId: resolvedProxy.proxyPoolId || null,
+            vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
+            strictProxy: resolvedProxy.strictProxy === true,
+          },
+        };
       }
     }
 

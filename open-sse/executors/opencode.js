@@ -8,6 +8,7 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { opencodeTlsFetch, resetOpencodeTlsSession, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
+import { OPENCODE_CLI_UA } from "../config/opencodeFreeModels.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
@@ -19,7 +20,7 @@ import {
 
 // OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
 // the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
-const OPENCODE_UA = "opencode/latest/2.6.6/cli";
+const OPENCODE_UA = OPENCODE_CLI_UA;
 const OPENCODE_CLIENT = "cli";
 const MAX_SESSION_LENGTH = 256;
 const MAX_TOOL_NAME_LEN = 128;

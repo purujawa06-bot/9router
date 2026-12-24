@@ -18,7 +18,10 @@ const input = [{
 
 describe("OpenCode Free Muse Spark thinking", () => {
   it("advertises reasoning and the requested model limits", () => {
-    expect(PROVIDER_MODELS.oc?.some((model) => model.id === MODEL)).toBe(true);
+    // Muse Spark free variants left the live catalog in the 2026-12-24 sync;
+    // they stay routable via passthrough, with caps/format from the pattern
+    // tables asserted below.
+    expect(PROVIDER_MODELS.oc?.some((model) => model.id === MODEL)).toBe(false);
     // Retired free variant (410 upstream) must not be advertised any more.
     expect(PROVIDER_MODELS.oc?.some((model) => model.id === "muse-spark-1.3-contributor-free")).toBe(false);
     for (const m of [MODEL, "muse-spark-1.4-contributor-free", "muse-spark-2.0-contributor-free"]) {

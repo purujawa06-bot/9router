@@ -370,6 +370,9 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     const connectionName = credentials?.connectionName || credentials?.connectionId || "unknown";
     const poolId = credentials?.providerSpecificData?.connectionProxyPoolId || "none";
     log?.info?.("PROXY", `${provider.toUpperCase()} | ${model} | conn=${connectionName} | pool=${poolId} | vercel-relay=${proxyOptions.vercelRelayUrl}`);
+    if (provider === "opencode") {
+      log?.warn?.("PROXY", `${provider.toUpperCase()} | ${model} | Vercel relay bypasses the TLS-fingerprint transport the OpenCode free lane gates on; upstream may answer 429 FreeUsageLimitError — prefer direct or an HTTP proxy pool for OpenCode Free`);
+    }
   } else if (proxyOptions.connectionProxyEnabled && proxyOptions.connectionProxyUrl) {
     let maskedProxyUrl = proxyOptions.connectionProxyUrl;
     try {

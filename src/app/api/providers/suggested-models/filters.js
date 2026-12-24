@@ -1,10 +1,5 @@
 import { normalizeNousFreeModels } from "open-sse/services/nous.js";
-
-// Free OpenCode models that don't use the "-free" id suffix
-const KNOWN_FREE_OPENCODE_MODELS = ["big-pickle"];
-
-// Upstream returns "Model is unavailable" for these ids — re-enable when fixed
-const DEAD_FREE_OPENCODE_MODELS = new Set(["deepseek-v4-flash-free", "step-5-preview-free"]);
+import { isFreeOpencodeModelId } from "open-sse/config/opencodeFreeModels.js";
 
 export const FILTERS = {
   "openrouter-free": (models) =>
@@ -20,7 +15,7 @@ export const FILTERS = {
 
   "opencode-free": (models) =>
     models
-      .filter((m) => (m.id?.endsWith("-free") || KNOWN_FREE_OPENCODE_MODELS.includes(m.id)) && !DEAD_FREE_OPENCODE_MODELS.has(m.id))
+      .filter((m) => isFreeOpencodeModelId(m.id))
       .map((m) => ({ id: m.id, name: m.id })),
 
   // Go subscription catalogue — every /models id is selectable; the endpoint lane

@@ -1,4 +1,5 @@
 import { OPENCODE_CONSOLE_OAUTH } from "../shared.js";
+import { OPENCODE_CLI_UA } from "../../config/opencodeFreeModels.js";
 
 export default {
   id: "opencode",
@@ -51,33 +52,30 @@ export default {
     },
   },
   models: [
-    // Anonymous free lane, every id re-verified against the live upstream on
-    // 2026-10-17 (HTTP 200 with the v2 fingerprint). Muse Spark is served by
-    // /inference/v1/responses; the rest stay on /inference/v1/chat/completions;
-    // jev-1.13-free uses the systemone lane. Retired upstream and therefore
-    // removed: muse-spark-1.3-contributor-free (410 ModelDeprecated) and
-    // step-5-preview-free (400 "Model is unavailable"). union-alpha also left
-    // the catalog but stays routable for passthrough clients (executor pins it
-    // to the Messages endpoint).
-    { id: "muse-spark-1.2-contributor-free", name: "Muse Spark 1.2 Contributor Free", targetFormat: "openai-responses" },
+    // Anonymous free lane. Keep this list aligned with the live upstream
+    // /inference/v1/models response (ids ending with "-free" + "big-pickle").
+    // Auto-refresh in UI comes from modelsFetcher below; this static list is
+    // the built-in default/fallback. Re-verified 2026-12-24.
+    // Unavailable/retired (removed): beam-free, cat-jam-free, glm-5.3-flash-free,
+    // longcat-2.5-preview-free, space-bunny-free, muse-spark-1.2-contributor-free,
+    // muse-spark-1.3-contributor-free, step-5-preview-free.
     { id: "big-pickle", name: "Big Pickle" },
-    { id: "beam-free", name: "Beam Free" },
-    { id: "cat-jam-free", name: "Cat Jam Free" },
-    { id: "deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash Free" },
-    { id: "glm-5.3-flash-free", name: "GLM 5.3 Flash Free" },
-    { id: "longcat-2.5-preview-free", name: "LongCat 2.5 Preview Free" },
-    { id: "mimo-v2.6-flash-free", name: "MiMo V2.6 Flash Free" },
-    { id: "nemotron-3.5-lightning-free", name: "Nemotron 3.5 Lightning Free" },
+    { id: "mimo-v2.6-flash-free", name: "MiMo-V2.6-Flash Free" },
+    { id: "deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash 1214 Free" },
+    { id: "iceman-free", name: "Iceman Free" },
     { id: "nemotron-3.5-super-vl-free", name: "Nemotron 3.5 Super VL Free" },
-    { id: "space-bunny-free", name: "Space Bunny Free" },
     { id: "jev-1.13-free", name: "Jev 1.13 Free", kind: "systemone" },
+    { id: "nemotron-3.5-lightning-free", name: "Nemotron 3.5 Lightning Free" },
+    { id: "hy4-flash-free", name: "Hy4.1 flash Free" },
+    { id: "muse-ember-1.1-free", name: "Muse Ember 1.1 Free" },
+    { id: "flint-v1.1-free", name: "Flint 1.1 Free" },
   ],
   serviceKinds: ["llm", "systemone"],
   systemoneConfig: {
     baseUrl: "https://opencode.ai/inference/v1/systemone",
     headers: {
       "x-opencode-client": "desktop",
-      "User-Agent": "opencode/latest/2.6.6/cli",
+      "User-Agent": OPENCODE_CLI_UA,
     },
   },
   modelsFetcher: { url: "https://opencode.ai/inference/v1/models", type: "opencode-free" },

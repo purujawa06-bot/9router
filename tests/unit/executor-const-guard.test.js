@@ -10,6 +10,7 @@ import mimoFree from "../../open-sse/providers/registry/mimo-free.js";
 import opencode from "../../open-sse/providers/registry/opencode.js";
 import antigravity from "../../open-sse/providers/registry/antigravity.js";
 import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
+import { opencodeFamilyFormats } from "../../open-sse/providers/models/helpers.js";
 
 describe("compat base URLs / version", () => {
   it("OPENAI_COMPAT_BASE", () => {
@@ -55,8 +56,11 @@ describe("OpenCode Free endpoint routing", () => {
 
   it("declares the Responses format only on the live Muse Spark model", () => {
     expect(opencode.transport.format).toBeUndefined();
-    const muse = opencode.models.find((m) => m.id === MUSE);
-    expect(muse?.targetFormat).toBe("openai-responses");
+    // Muse Spark ids left the live free catalog (absent from the registry
+    // list); Responses routing for passthrough calls is declared by the
+    // family-format table instead of a registry entry.
+    expect(opencode.models.find((m) => m.id === MUSE)).toBeUndefined();
+    expect(opencodeFamilyFormats(MUSE)?.targetFormat).toBe("openai-responses");
     // Retired upstream (410 ModelDeprecated) — must no longer be offered.
     const retired = opencode.models.find((m) => m.id === "muse-spark-1.3-contributor-free");
     expect(retired).toBeUndefined();

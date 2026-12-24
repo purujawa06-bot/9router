@@ -24,6 +24,7 @@ import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
+import { isFreeOpencodeModelId } from "open-sse/config/opencodeFreeModels.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
 
 // Qoder shares one live resolver across intl (qoder) and CN (qoder-cn); the
@@ -81,15 +82,8 @@ const LIVE_MODEL_RESOLVERS = {
       if (!res.ok) return null;
       const data = await res.json();
       const raw = Array.isArray(data?.models) ? data.models : Array.isArray(data?.data) ? data.data : [];
-      const KNOWN_FREE = new Set(["big-pickle"]);
-      const DEAD = new Set(["deepseek-v4-flash-free"]);
       const models = raw
-        .filter((m) => {
-          const id = m?.id || m?.name;
-          if (typeof id !== "string") return false;
-          return id.endsWith("-free") || KNOWN_FREE.has(id);
-        })
-        .filter((m) => !DEAD.has(m?.id || m?.name))
+        .filter((m) => isFreeOpencodeModelId(m?.id || m?.name))
         .map((m) => {
           const id = m.id || m.name;
           const caps = {};
@@ -460,10 +454,42 @@ export async function buildModelsList(kindFilter, options = {}) {
   }
 
   if (connections.length === 0) {
-    // DB unavailable -> return static models, filtered by per-model kind
+    // DB unavailable -> return static models, filtered by per-model kind.
+    // No-auth free providers (e.g. OpenCode Free) have a public live catalog,
+    // so prefer it over the static fallback even with zero connections;
+    // a failed fetch falls through to the static list below.
+    const liveModelsByAlias = {};
+    for (const [providerId, resolver] of Object.entries(LIVE_MODEL_RESOLVERS)) {
+      if (!FREE_PROVIDERS[providerId]?.noAuth) continue;
+      if (!providerMatchesKinds(providerId, kindFilter)) continue;
+      try {
+        const live = await resolver({ id: "noauth", provider: providerId });
+        if (live?.models?.length) {
+          liveModelsByAlias[PROVIDER_ID_TO_ALIAS[providerId] || providerId] = live.models;
+        }
+      } catch {
+        // fall back to static models for this provider
+      }
+    }
     for (const [alias, providerModels] of Object.entries(PROVIDER_MODELS)) {
       const providerId = ALIAS_TO_PROVIDER_ID[alias] || alias;
       if (!providerMatchesKinds(providerId, kindFilter)) continue;
+      const liveModels = liveModelsByAlias[alias];
+      if (liveModels) {
+        const staticKindById = new Map(providerModels.map((m) => [m.id, modelKind(m)]));
+        for (const liveModel of liveModels) {
+          const kind = staticKindById.get(liveModel.id) || LLM_KIND;
+          if (!kindFilter.includes(kind)) continue;
+          if (isDisabled(alias, liveModel.id) || isDisabled(providerId, liveModel.id)) continue;
+          models.push({
+            id: `${alias}/${liveModel.id}`,
+            object: "model",
+            owned_by: alias,
+            capabilities: liveModel.capabilities || getCapabilitiesForModel(alias, liveModel.id),
+          });
+        }
+        continue;
+      }
       for (const model of providerModels) {
         if (!kindFilter.includes(modelKind(model))) continue;
         if (isDisabled(alias, model.id) || isDisabled(providerId, model.id)) continue;
@@ -620,10 +646,13 @@ export async function buildModelsList(kindFilter, options = {}) {
       const mergedModelIds = Array.from(new Set([...modelIds, ...customModelIds, ...aliasModelIds]));
 
       for (const modelId of mergedModelIds) {
-        // Resolve kind: prefer custom/live metadata, then static, then ID heuristics.
+        // Resolve kind: prefer custom metadata, then static registry, then live metadata, then ID heuristics.
         const customKind = customModelKindById.get(modelId);
         const liveKind = liveModelKindById.get(modelId);
-        const kind = customKind || liveKind || staticModelKindById.get(modelId) || inferKindFromUnknownModelId(modelId);
+        // Static registry kind wins over the live catalog's default: live
+        // resolvers only return ids, so a systemone-only model (e.g.
+        // jev-1.13-free) would otherwise be misclassified as LLM.
+        const kind = customKind || staticModelKindById.get(modelId) || liveKind || inferKindFromUnknownModelId(modelId);
         // imageToText custom models stay in the LLM list (vision-capable chat models)
         const allowAsLlm = kind === "imageToText" && kindFilter.includes(LLM_KIND);
         if (!kindFilter.includes(kind) && !allowAsLlm) continue;

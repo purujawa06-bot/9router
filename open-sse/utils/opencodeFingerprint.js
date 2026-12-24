@@ -33,7 +33,8 @@ export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 export const GATED_TOOL_NAME_RE = /terminal/i;
 const GATED_TOOL_ALIAS = "run_command";
 
-// Verbatim from the OpenCode v2.6.6 CLI (captured live 2026-12-21). Upstream
+// Verbatim from the OpenCode CLI (captured live 2026-12-21 from v2.6.6;
+// re-verified unchanged against the v2.6.7 binary on 2026-12-24). Upstream
 // compares description and parameters, so do not reword or reformat these.
 // v2.0.26-era text (Linux/bash shell, old timeout wording, missing final
 // sentence) is now REJECTED with 429 FreeUsageLimitError — fingerprint drift
