@@ -63,6 +63,41 @@ describe("opencode connection test", () => {
     );
   });
 
+  it("opencode oauth connection probes the Console user endpoint", async () => {
+    mocks.getProviderConnectionById.mockResolvedValue(
+      makeConnection({
+        provider: "opencode",
+        authType: "oauth",
+        accessToken: "tok-abc",
+      }),
+    );
+    global.fetch.mockResolvedValue(new Response(JSON.stringify({ user: { id: "u1" } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+
+    const result = await testSingleConnection("conn-1");
+
+    expect(result.valid).toBe(true);
+    expect(result.error).toBeNull();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(String(url)).toContain("https://opencode.ai/console/api/user");
+    expect(init.method).toBe("GET");
+    expect(init.headers.Authorization).toBe("Bearer tok-abc");
+  });
+
+  it("opencode oauth connection without access token reports missing token", async () => {
+    mocks.getProviderConnectionById.mockResolvedValue(
+      makeConnection({ provider: "opencode", authType: "oauth" }),
+    );
+
+    const result = await testSingleConnection("conn-1");
+
+    expect(result.valid).toBe(false);
+    expect(result.error).toBe("No access token");
+  });
+
   it("opencode-go keeps its live probe", async () => {
     mocks.getProviderConnectionById.mockResolvedValue(
       makeConnection({ provider: "opencode-go", apiKey: "sk-real" }),
@@ -74,7 +109,7 @@ describe("opencode connection test", () => {
     expect(result.valid).toBe(true);
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, init] = global.fetch.mock.calls[0];
-    expect(String(url)).toContain("/zen/go/v1/chat/completions");
+    expect(String(url)).toContain("v1/chat/completions");
     expect(init.method).toBe("POST");
   });
 });

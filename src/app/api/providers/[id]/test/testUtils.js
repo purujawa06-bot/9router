@@ -210,6 +210,15 @@ const OAUTH_TEST_CONFIG = {
     extraHeaders: { Accept: "application/json", "User-Agent": OPENCODE_CONSOLE_CONFIG.userAgent },
     refreshable: true,
   },
+  // OpenCode Free — same Console member endpoint as opencode-go/zen
+  "opencode": {
+    url: `${OPENCODE_CONSOLE_CONFIG.server}/api/user`,
+    method: "GET",
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    extraHeaders: { Accept: "application/json", "User-Agent": OPENCODE_CONSOLE_CONFIG.userAgent },
+    refreshable: true,
+  },
 };
 
 /**
@@ -333,7 +342,8 @@ async function refreshOAuthToken(connection) {
       provider === "xai" ||
       provider === "nous" ||
       provider === "opencode-go" ||
-      provider === "opencode-zen"
+      provider === "opencode-zen" ||
+      provider === "opencode"
     ) {
       return await refreshProviderCredentials(provider, connection, console);
     }
